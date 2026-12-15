@@ -1,0 +1,56 @@
+{
+  "allowedAxioms" : [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "citations" : [
+    {
+      "codeFingerprint" : "ca109b8b79c078e9671642754738d84e9fd65db51d991cd454c267db9ee7a621",
+      "declaration" : "LispBounds.clampedSpanEnd(start:length:totalBytes:)",
+      "line" : 7,
+      "path" : "Sources/AemiLisp/LispBounds.swift",
+      "reference" : "smt2:clampedSpanEnd",
+      "role" : "realizes",
+      "statementFingerprint" : "cf264f37d13ffa583ab2eaaf541b8ebb29dd5e9b8a8d74714d0b17c536c9803b"
+    },
+    {
+      "codeFingerprint" : "71acb685c111fe3bb289254ccbabc22dd5325fd62f6ac167e75655498f271141",
+      "declaration" : "LispBounds.depthWithinLimit(currentDepth:maxDepth:)",
+      "line" : 26,
+      "path" : "Sources/AemiLisp/LispBounds.swift",
+      "reference" : "smt2:depthWithinLimit",
+      "role" : "realizes",
+      "statementFingerprint" : "ccdf1aa0f42e3a3aa7ba6b1ab18bea0d24400f05081f654435e8ef364b0e488d"
+    },
+    {
+      "codeFingerprint" : "ad13c9f58a5d5f6b5093bddf47c8d03855da6572b859352307543dbfbf0c9200",
+      "declaration" : "LispBounds.nextCommentDepth(depth:delta:)",
+      "line" : 44,
+      "path" : "Sources/AemiLisp/LispBounds.swift",
+      "reference" : "smt2:nextCommentDepth",
+      "role" : "realizes",
+      "statementFingerprint" : "06d3a71b543fa4dcfd287efd54c589557ce11c987beac10b600dab828fdc8320"
+    }
+  ],
+  "findings" : [],
+  "provers" : [
+    {
+      "mode" : "solver",
+      "prover" : "smt2",
+      "solverChecksPassed" : 3,
+      "statementsChecked" : 10,
+      "toolchain" : "aemiformal",
+      "verificationPath" : "in-process-formalsat"
+    }
+  ],
+  "schemaVersion" : 1,
+  "status" : "verified",
+  "tcbAssumptions" : [
+    "Swift compiler (swiftc) and target platform semantics",
+    "SwiftSyntax source parser and AST token fingerprinting",
+    "smt2 SMT solver (aemiformal)"
+  ],
+  "tool" : "fcheck",
+  "version" : "0.12.3"
+}

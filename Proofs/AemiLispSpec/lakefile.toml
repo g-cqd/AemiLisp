@@ -1,0 +1,5 @@
+name = "AemiLispSpec"
+defaultTargets = ["AemiLispSpec"]
+
+[[lean_lib]]
+name = "AemiLispSpec"

@@ -1,0 +1,26 @@
+{
+  "swift": {
+    "environment": {
+      "AEMI_TYPECHECK_BUDGET_MS": "100"
+    }
+  },
+  "checks": {
+    "macos-address": [],
+    "macos-thread": []
+  },
+  "quality": {
+    "paths": ["Sources", "Tests"],
+    "analyzers": ["deadwood", "dolly", "arcleak", "fcheck"],
+    "discipline": {
+      "shipped": ["Sources/AemiLisp"],
+      "forceUnwrap": true,
+      "rules": ["strtod", "inline-prng", "untyped-throws", "wall-clock"]
+    },
+    "hygiene": {
+      "adr": true,
+      "noRecursion": true,
+      "sourceStructure": true,
+      "repoHygiene": true
+    }
+  }
+}

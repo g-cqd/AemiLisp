@@ -1,0 +1,14 @@
+{
+  "proofs": {
+    "smt2": {
+      "paths": ["Proofs/smt"],
+      "solver": "aemiformal",
+      "verify": true
+    },
+    "require": [
+      "smt2:clampedSpanEnd",
+      "smt2:depthWithinLimit",
+      "smt2:nextCommentDepth"
+    ]
+  }
+}

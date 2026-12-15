@@ -1,0 +1,47 @@
+# Ultra-strict metrics gate for AemiLisp (tightened beyond family baseline: 250-line files, 200-line types, 55-line fns, cyc <= 10).
+only_rules:
+  - file_length
+  - type_body_length
+  - function_body_length
+  - cyclomatic_complexity
+  - large_tuple
+  - function_parameter_count
+  - nesting
+
+excluded:
+  - .build
+  - .git
+  - Tests
+  - Proofs
+
+file_length:
+  warning: 250
+  error: 250
+  ignore_comment_only_lines: true
+
+type_body_length:
+  warning: 200
+  error: 200
+
+function_body_length:
+  warning: 55
+  error: 60
+
+cyclomatic_complexity:
+  warning: 10
+  error: 12
+  ignores_case_statements: true
+
+large_tuple:
+  warning: 3
+  error: 3
+
+function_parameter_count:
+  warning: 5
+  error: 6
+
+nesting:
+  type_level:
+    warning: 2
+  function_level:
+    warning: 4
