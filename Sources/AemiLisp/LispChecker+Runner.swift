@@ -53,7 +53,8 @@ extension LispChecker {
             let target = kids[1]
             if document[target].kind == .symbol {
                 bind(name: document.rawText(of: target), span: document[target].span, isTopLevel: true)
-            } else if document[target].kind == .list, let fnSym = document.children(of: target).first,
+            } else if document[target].kind == .list || document[target].kind == .dottedList,
+                let fnSym = document.children(of: target).first,
                 document[fnSym].kind == .symbol
             {
                 bind(name: document.rawText(of: fnSym), span: document[fnSym].span, isTopLevel: true)
@@ -65,13 +66,36 @@ extension LispChecker {
             switch node.kind {
                 case .symbol:
                     checkSymbolUse(id)
-                case .quote, .integer, .float, .booleanTrue, .booleanFalse, .string, .hashString:
+                case .quote, .integer, .float, .booleanTrue, .booleanFalse, .string, .hashString, .character:
                     break
-                case .quasiquote, .unquote, .unquoteSplicing, .vector, .dottedList:
+                case .quasiquote:
+                    evaluateQuasiquote(id, work: &work)
+                case .unquote, .unquoteSplicing, .vector, .dottedList:
                     enqueueReversed(document.children(of: id), into: &work)
                 case .list, .bracketList:
                     evaluateList(id, work: &work)
             }
+        }
+
+        /// Data under a quasiquote is not evaluated: only what is unquoted back to the outermost level is checked, in the current scope.
+        private mutating func evaluateQuasiquote(_ id: LispNodeID, work: inout [Step]) {
+            var pending: [(id: LispNodeID, level: Int)] = [(id, 0)]
+            var unquoted: [LispNodeID] = []
+            while let (node, level) = pending.popLast() {
+                switch document[node].kind {
+                    case .quasiquote:
+                        for child in document.children(of: node) { pending.append((child, level + 1)) }
+                    case .unquote, .unquoteSplicing:
+                        for child in document.children(of: node) {
+                            if level == 1 { unquoted.append(child) } else { pending.append((child, level - 1)) }
+                        }
+                    case .list, .bracketList, .vector, .dottedList, .quote:
+                        for child in document.children(of: node) { pending.append((child, level)) }
+                    default:
+                        break
+                }
+            }
+            for expression in unquoted { work.append(.eval(expression)) }
         }
 
         mutating func enqueueReversed(_ ids: some BidirectionalCollection<LispNodeID>, into work: inout [Step]) {

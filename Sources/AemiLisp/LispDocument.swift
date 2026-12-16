@@ -56,30 +56,19 @@ public struct LispDocument: Sendable {
         }
     }
 
-    /// Parses `.integer` nodes across decimal, `0x...`, and Scheme `#x`/`#o`/`#b`/`#d` radices.
+    /// Parses `.integer` nodes across decimal, `0x...`, and Scheme `#x`/`#o`/`#b`/`#d` radices, or nil for a value outside `Int64`
+    /// (the lexer reports those, so a parsed document holds none).
     public func integerValue(of id: LispNodeID) -> Int64? {
-        let node = self[id]
-        guard node.kind == .integer else { return nil }
-        var text = rawText(of: id)
-        var radix = 10
-        if text.hasPrefix("#"), text.count >= 3 {
-            let prefix = text.dropFirst().prefix(1).lowercased()
-            text = String(text.dropFirst(2))
-            switch prefix {
-                case "x": radix = 16
-                case "o": radix = 8
-                case "b": radix = 2
-                case "d": radix = 10
-                default: return nil
-            }
-        } else if text.hasPrefix("0x") || text.hasPrefix("0X") {
-            radix = 16
-            text = String(text.dropFirst(2))
-        } else if text.hasPrefix("-0x") || text.hasPrefix("-0X") {
-            radix = 16
-            text = "-" + String(text.dropFirst(3))
-        }
-        return Int64(text, radix: radix)
+        guard self[id].kind == .integer else { return nil }
+        return LispNumbers.int64(source.slice(self[id].span))
+    }
+
+    /// The scalar of a `.character` node (`#\\a`, `#\\space`, `#\\x41`).
+    public func characterValue(of id: LispNodeID) -> Unicode.Scalar? {
+        guard self[id].kind == .character else { return nil }
+        let slice = source.slice(self[id].span)
+        guard slice.count >= 3 else { return nil }
+        return LispNumbers.character(slice.dropFirst(2))
     }
 
     /// Parses `.float` (or `.integer`) nodes without calling C `strtod`.
@@ -87,6 +76,7 @@ public struct LispDocument: Sendable {
         let node = self[id]
         if node.kind == .integer, let i = integerValue(of: id) { return Double(i) }
         guard node.kind == .float else { return nil }
+        if let special = LispNumbers.specialFloat(source.slice(node.span)) { return special }
         return Double(rawText(of: id))
     }
 
@@ -114,7 +104,7 @@ public struct LispDocument: Sendable {
                 case 0x76: bytes.append(0x0B)
                 case 0x78 where i + 1 < body.endIndex:
                     if let hi = hexVal(body[i]), let lo = hexVal(body[i + 1]) {
-                        bytes.append((hi << 4) | lo)
+                        appendScalar(UInt32(hi << 4 | lo), to: &bytes)
                         i += 2
                     }
                 default:
@@ -122,6 +112,16 @@ public struct LispDocument: Sendable {
             }
         }
         return String(decoding: bytes, as: UTF8.self)
+    }
+
+    /// `\xHH` names the code point U+00HH, so it is written out as UTF-8: a lone byte above 0x7F is not valid text.
+    private static func appendScalar(_ value: UInt32, to bytes: inout [UInt8]) {
+        if value < 0x80 {
+            bytes.append(UInt8(value))
+        } else {
+            bytes.append(UInt8(0xC0 | (value >> 6)))
+            bytes.append(UInt8(0x80 | (value & 0x3F)))
+        }
     }
 
     private static func hexVal(_ b: UInt8) -> UInt8? {

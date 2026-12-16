@@ -7,6 +7,9 @@ extension LispParser {
         var nodes: [LispNode] = []
         var roots: [LispNodeID] = []
         var stack: [OpenFrame] = []
+        /// Containers refused for exceeding `maxDepth` that are still open: their tokens are skipped up to the matching close, so the
+        /// enclosing lists keep their own delimiters.
+        var skippedDepth = 0
 
         init(source: LispSource, tokens: [LispToken], diagnostics: [LispDiagnostic], maxDepth: Int) {
             self.source = source
@@ -26,10 +29,14 @@ extension LispParser {
         }
 
         private mutating func consume(_ token: LispToken) {
+            if skippedDepth > 0 {
+                skip(token)
+                return
+            }
             switch token.kind {
-                case .leftParen: pushFrame(.list(close: .rightParen, nodeKind: .list), token: token)
-                case .leftBracket: pushFrame(.list(close: .rightBracket, nodeKind: .bracketList), token: token)
-                case .vectorOpen: pushFrame(.list(close: .rightParen, nodeKind: .vector), token: token)
+                case .leftParen: openContainer(.list(close: .rightParen, nodeKind: .list), token: token)
+                case .leftBracket: openContainer(.list(close: .rightBracket, nodeKind: .bracketList), token: token)
+                case .vectorOpen: openContainer(.list(close: .rightParen, nodeKind: .vector), token: token)
                 case .quote: pushFrame(.prefixMacro(nodeKind: .quote), token: token)
                 case .quasiquote: pushFrame(.prefixMacro(nodeKind: .quasiquote), token: token)
                 case .unquote: pushFrame(.prefixMacro(nodeKind: .unquote), token: token)
@@ -43,16 +50,41 @@ extension LispParser {
                 case .booleanFalse: attachCompleted(appendLeaf(.booleanFalse, token: token))
                 case .string: attachCompleted(appendLeaf(.string, token: token))
                 case .hashString: attachCompleted(appendLeaf(.hashString, token: token))
+                case .character: attachCompleted(appendLeaf(.character, token: token))
                 case .unknown, .whitespace, .lineComment, .blockComment, .eof: break
             }
         }
 
-        private mutating func pushFrame(_ kind: FrameKind, token: LispToken) {
+        /// Opens a list or vector, or starts skipping it when it is nested deeper than `maxDepth`.
+        private mutating func openContainer(_ kind: FrameKind, token: LispToken) {
+            if !pushFrame(kind, token: token) { skippedDepth = 1 }
+        }
+
+        /// Drops `token`, which is inside a container refused for depth; the refused container ends where its own delimiters balance.
+        private mutating func skip(_ token: LispToken) {
+            switch token.kind {
+                case .leftParen, .leftBracket, .vectorOpen:
+                    skippedDepth += 1
+                case .rightParen, .rightBracket:
+                    skippedDepth -= 1
+                    // A quote before the dropped container has nothing to quote.
+                    if skippedDepth == 0 {
+                        while let top = stack.last, case .prefixMacro = top.kind { _ = stack.popLast() }
+                    }
+                default:
+                    break
+            }
+        }
+
+        /// Pushes a frame, or reports the depth limit and says it did not.
+        @discardableResult
+        private mutating func pushFrame(_ kind: FrameKind, token: LispToken) -> Bool {
             guard LispBounds.depthWithinLimit(currentDepth: stack.count, maxDepth: maxDepth) == 1 else {
                 report(.nestingLimitExceeded, "S-expression nesting exceeds maxDepth (\(maxDepth)).", span: token.span)
-                return
+                return false
             }
             stack.append(OpenFrame(kind: kind, startOffset: token.start))
+            return true
         }
 
         private mutating func handleDot(_ token: LispToken) {

@@ -16,10 +16,18 @@ public struct LispDialect: Sendable, Hashable {
     public var allowsDottedPairs: Bool
     /// Allows quote/quasiquote/unquote/unquote-splicing (`'`, `\``, `,`, `,@`).
     public var allowsQuoteShorthands: Bool
+    /// Allows `#\\a`, `#\\space`, and `#\\x41` character literals.
+    public var allowsCharacterLiterals: Bool
     /// Maximum list/macro nesting depth before `LispDiagnostic.Code.nestingLimitExceeded` stops expansion (stack-free DoS cap).
     public var maxDepth: Int
-    /// Maximum UTF-8 input size in bytes (defaults to 64 MiB).
+    /// Maximum UTF-8 input size in bytes (defaults to 64 MiB, at most `LispDialect.largestInputBytes`).
     public var maxInputBytes: Int
+    /// Maximum tokens, trivia included, before scanning stops with `LispDiagnostic.Code.inputTooLarge`. Nodes never outnumber tokens, so
+    /// this also bounds the arena.
+    public var maxTokens: Int
+
+    /// The largest `maxInputBytes` allowed: the bound `LispBounds.clampedSpanEnd` is proven for.
+    public static let largestInputBytes = 1_000_000_000
 
     public init(
         allowsBlockComments: Bool = true,
@@ -30,8 +38,10 @@ public struct LispDialect: Sendable, Hashable {
         allowsSquareBracketLists: Bool = true,
         allowsDottedPairs: Bool = true,
         allowsQuoteShorthands: Bool = true,
+        allowsCharacterLiterals: Bool = true,
         maxDepth: Int = 512,
-        maxInputBytes: Int = 64 * 1024 * 1024
+        maxInputBytes: Int = 64 * 1024 * 1024,
+        maxTokens: Int = 16 * 1024 * 1024
     ) {
         self.allowsBlockComments = allowsBlockComments
         self.allowsHashStringLiterals = allowsHashStringLiterals
@@ -41,8 +51,10 @@ public struct LispDialect: Sendable, Hashable {
         self.allowsSquareBracketLists = allowsSquareBracketLists
         self.allowsDottedPairs = allowsDottedPairs
         self.allowsQuoteShorthands = allowsQuoteShorthands
+        self.allowsCharacterLiterals = allowsCharacterLiterals
         self.maxDepth = Swift.max(1, Swift.min(maxDepth, 65_536))
-        self.maxInputBytes = Swift.max(64, maxInputBytes)
+        self.maxInputBytes = Swift.max(64, Swift.min(maxInputBytes, Self.largestInputBytes))
+        self.maxTokens = Swift.max(16, Swift.min(maxTokens, Int(UInt32.max)))
     }
 
     /// Standard R5RS / R7RS Scheme dialect.
@@ -59,6 +71,7 @@ public struct LispDialect: Sendable, Hashable {
         allowsVectors: false,
         allowsSquareBracketLists: false,
         allowsDottedPairs: false,
-        allowsQuoteShorthands: false
+        allowsQuoteShorthands: false,
+        allowsCharacterLiterals: false
     )
 }

@@ -77,7 +77,9 @@ public enum LispFormatter {
             case .integer(let n):
                 parts.append(String(n))
             case .float(let d):
-                parts.append(String(d))
+                parts.append(floatLiteral(d))
+            case .character(let value):
+                parts.append(Unicode.Scalar(value).map(characterLiteral) ?? "#\\xFFFD")
             case .boolean(let b):
                 parts.append(b ? "#t" : "#f")
             case .string(let s):
@@ -97,10 +99,17 @@ public enum LispFormatter {
                     into: &tasks
                 )
             case .dottedList(let head, let tail):
+                // One tail element is the cdr. Any other count is the elements of a proper list, which has no dot.
                 let all = head + tail
                 enqueueChildren(
                     all,
-                    frame: ListFrame(prefix: "(", suffix: ")", count: all.count, depth: depth, dotted: true),
+                    frame: ListFrame(
+                        prefix: "(",
+                        suffix: ")",
+                        count: all.count,
+                        depth: depth,
+                        dotted: tail.count == 1
+                    ),
                     into: &tasks
                 )
             case .quoted(let kind, let items):
@@ -158,15 +167,16 @@ public enum LispFormatter {
 
     /// Escapes a string literal so arbitrary bytes can never break out of quotes.
     public static func escapeQuotedString(_ value: String, hashPrefix: Bool = false) -> String {
-        var out = hashPrefix ? "#\"" : "\""
+        if hashPrefix { return escapeHashString(value) }
+        var out = "\""
         out.reserveCapacity(value.utf8.count + 4)
         for scalar in value.unicodeScalars {
             switch scalar {
                 case "\"": out.append("\\\"")
-                case "\\": out.append(hashPrefix ? "\\" : "\\\\")
-                case "\n" where !hashPrefix: out.append("\\n")
-                case "\r" where !hashPrefix: out.append("\\r")
-                case "\t" where !hashPrefix: out.append("\\t")
+                case "\\": out.append("\\\\")
+                case "\n": out.append("\\n")
+                case "\r": out.append("\\r")
+                case "\t": out.append("\\t")
                 case "\0": out.append("\\0")
                 default: out.unicodeScalars.append(scalar)
             }

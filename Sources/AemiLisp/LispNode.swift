@@ -17,6 +17,7 @@ public struct LispNode: Sendable, Hashable {
         case quasiquote = 13
         case unquote = 14
         case unquoteSplicing = 15
+        case character = 16
     }
 
     public let kind: Kind

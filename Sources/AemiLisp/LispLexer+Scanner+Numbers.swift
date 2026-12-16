@@ -13,15 +13,15 @@ extension LispLexer.Scanner {
             let radix = radixBase(slice[start + 1])
         {
             if isValidRadixDigits(bytes[(start + 2) ..< end], radix: radix) {
+                guard LispNumbers.int64(slice) != nil else {
+                    reportIntegerOverflow(start: start, end: end)
+                    return
+                }
                 emit(.integer, flags: [.hasRadixPrefix], start: start, end: end)
             } else {
                 report(.invalidNumberLiteral, "Invalid radix-\(radix) integer literal.", start: start, end: end)
                 emit(.unknown, start: start, end: end)
             }
-            return
-        }
-        if slice.count >= 2, slice[start + 1] == 0x5C {
-            emit(.symbol, start: start, end: end)
             return
         }
         report(.unknownCharacter, "Unrecognized '#' reader token.", start: start, end: end)
@@ -44,7 +44,12 @@ extension LispLexer.Scanner {
             return
         }
         switch classifyNumericOrSymbol(slice) {
-            case .integer: emit(.integer, start: start, end: end)
+            case .integer:
+                if LispNumbers.int64(slice) == nil {
+                    reportIntegerOverflow(start: start, end: end)
+                } else {
+                    emit(.integer, start: start, end: end)
+                }
             case .float: emit(.float, start: start, end: end)
             case .invalidNumber:
                 report(.invalidNumberLiteral, "Malformed numeric literal.", start: start, end: end)
@@ -53,10 +58,16 @@ extension LispLexer.Scanner {
         }
     }
 
+    private mutating func reportIntegerOverflow(start: Int, end: Int) {
+        report(.invalidNumberLiteral, "Integer literal does not fit in 64 bits.", start: start, end: end)
+        emit(.unknown, start: start, end: end)
+    }
+
     private enum AtomClass { case integer, float, invalidNumber, symbol }
 
     private func classifyNumericOrSymbol(_ slice: ArraySlice<UInt8>) -> AtomClass {
         guard let first = slice.first else { return .symbol }
+        if dialect.allowsFloats, LispNumbers.specialFloat(slice) != nil { return .float }
         var idx = slice.startIndex
         if first == 0x2B || first == 0x2D {
             guard slice.count > 1 else { return .symbol }
@@ -73,7 +84,9 @@ extension LispLexer.Scanner {
 
     private func classifyUnsignedNumber(_ slice: ArraySlice<UInt8>, from startIdx: Int) -> AtomClass {
         var idx = startIdx
-        if idx + 1 < slice.endIndex, slice[idx] == 0x30, slice[idx + 1] == 0x78 || slice[idx + 1] == 0x58 {
+        if dialect.allowsRadixNumbers, idx + 1 < slice.endIndex, slice[idx] == 0x30,
+            slice[idx + 1] == 0x78 || slice[idx + 1] == 0x58
+        {
             let hexDigits = slice[(idx + 2)...]
             return (!hexDigits.isEmpty && hexDigits.allSatisfy(isHexDigit)) ? .integer : .invalidNumber
         }

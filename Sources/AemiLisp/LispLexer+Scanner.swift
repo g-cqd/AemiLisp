@@ -18,6 +18,16 @@ extension LispLexer {
 
         mutating func scanAll() {
             while cursor < bytes.count {
+                if tokens.count >= dialect.maxTokens {
+                    report(
+                        .inputTooLarge,
+                        "Input has more than maxTokens (\(dialect.maxTokens)) tokens.",
+                        start: cursor,
+                        end: cursor
+                    )
+                    cursor = bytes.count
+                    break
+                }
                 scanOne()
             }
             tokens.append(LispToken(kind: .eof, start: UInt32(cursor), length: 0))

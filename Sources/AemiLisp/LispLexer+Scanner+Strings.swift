@@ -84,9 +84,33 @@ extension LispLexer.Scanner {
             emit(.vectorOpen, start: start, end: cursor)
             return
         }
+        if next == 0x5C, dialect.allowsCharacterLiterals {
+            scanCharacterLiteral(from: start)
+            return
+        }
         cursor = start + 1
         advanceToDelimiter()
         classifyHashAtom(from: start, end: cursor)
+    }
+
+    /// `#\\` and then one character, whatever it is (`#\\(`, `#\\ `, `#\\;`), then the rest of a name such as `space` or `x41`.
+    private mutating func scanCharacterLiteral(from start: Int) {
+        cursor = start + 2
+        guard cursor < bytes.count else {
+            report(.unexpectedEOF, "Unexpected end of input after '#\\'.", start: start, end: cursor)
+            emit(.unknown, start: start, end: cursor)
+            return
+        }
+        let lead = bytes[cursor]
+        let width = lead >= 0xF0 ? 4 : (lead >= 0xE0 ? 3 : (lead >= 0xC0 ? 2 : 1))
+        cursor = Swift.min(bytes.count, cursor + width)
+        while cursor < bytes.count, !isDelimiter(bytes[cursor]) { cursor += 1 }
+        guard LispNumbers.character(bytes[(start + 2) ..< cursor]) != nil else {
+            report(.unknownCharacter, "Unknown character literal.", start: start, end: cursor)
+            emit(.unknown, start: start, end: cursor)
+            return
+        }
+        emit(.character, start: start, end: cursor)
     }
 
     private mutating func scanBlockComment(from start: Int) {

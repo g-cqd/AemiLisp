@@ -9,6 +9,8 @@ public enum LispValue: Sendable, Hashable, Codable {
     case string(String)
     /// Apple TinyScheme / SBPL raw or regular-expression string (`#"..."`).
     case hashString(String)
+    /// A character literal (`#\\a`, `#\\space`).
+    case character(UInt32)
     case list([LispValue])
     case vector([LispValue])
     case dottedList(head: [LispValue], tail: [LispValue])
@@ -20,6 +22,9 @@ public enum LispValue: Sendable, Hashable, Codable {
         case unquote
         case unquoteSplicing = "unquote-splicing"
     }
+
+    /// The character literal for `scalar`.
+    public static func character(scalar: Unicode.Scalar) -> LispValue { .character(scalar.value) }
 
     public static func call(_ head: String, @LispBuilder _ arguments: () -> [LispValue]) -> LispValue {
         .list([.symbol(head)] + arguments())
@@ -46,9 +51,18 @@ public enum LispValue: Sendable, Hashable, Codable {
                         case .symbol:
                             built.append(.symbol(document.rawText(of: id)))
                         case .integer:
-                            built.append(.integer(document.integerValue(of: id) ?? 0))
+                            built.append(
+                                document.integerValue(of: id).map { .integer($0) } ?? .symbol(document.rawText(of: id))
+                            )
                         case .float:
-                            built.append(.float(document.floatValue(of: id) ?? 0))
+                            built.append(
+                                document.floatValue(of: id).map { .float($0) } ?? .symbol(document.rawText(of: id))
+                            )
+                        case .character:
+                            built.append(
+                                document.characterValue(of: id).map { .character($0.value) }
+                                    ?? .symbol(document.rawText(of: id))
+                            )
                         case .booleanTrue:
                             built.append(.boolean(true))
                         case .booleanFalse:

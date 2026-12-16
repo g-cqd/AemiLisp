@@ -16,11 +16,14 @@ extension LispChecker.Runner {
             case "define": evaluateDefine(id: id, kids: kids, work: &work)
             case "lambda": evaluateLambda(id: id, kids: kids, work: &work)
             case "let": evaluateLet(id: id, kids: kids, work: &work)
+            case "let*": evaluateRecursiveLet("let*", sequential: true, id: id, kids: kids, work: &work)
+            case "letrec", "letrec*": evaluateRecursiveLet(headName, sequential: false, id: id, kids: kids, work: &work)
             default:
                 evaluateApplication(id: id, head: head, headName: headName, args: Array(kids.dropFirst()), work: &work)
         }
     }
 
+    // @dl:disable structural-clone -- define and lambda read different headers (a name and parameters, or parameters alone) into one parameter scope
     private mutating func requireHeadAndBody(_ form: String, id: LispNodeID, kids: [LispNodeID]) -> LispNodeID? {
         guard kids.count >= 3 else {
             emit(.error, .malformedSpecialForm, "'\(form)' requires a header and body.", at: document[id].span)
@@ -46,7 +49,8 @@ extension LispChecker.Runner {
             return
         }
         let targetKids = document.children(of: target)
-        guard document[target].kind == .list, let fnSym = targetKids.first, document[fnSym].kind == .symbol else {
+        let isHeader = document[target].kind == .list || document[target].kind == .dottedList
+        guard isHeader, let fnSym = targetKids.first, document[fnSym].kind == .symbol else {
             emit(.error, .malformedSpecialForm, "Invalid 'define' target.", at: document[target].span)
             return
         }
@@ -65,6 +69,7 @@ extension LispChecker.Runner {
                 emit(.error, .malformedSpecialForm, "Invalid 'lambda' parameter list.", at: document[paramsNode].span)
         }
     }
+    // @dl:enable structural-clone
 
     private mutating func openParameterScope(
         parameters: [LispNodeID],
@@ -83,26 +88,71 @@ extension LispChecker.Runner {
         enqueueReversed(body, into: &work)
     }
 
+    /// `(name value)` pairs of a binding list, reporting each malformed one.
+    private mutating func letBindings(of list: LispNodeID, form: String) -> [(
+        name: String, span: LispByteSpan, value: LispNodeID
+    )] {
+        var out: [(name: String, span: LispByteSpan, value: LispNodeID)] = []
+        for pair in document.children(of: list) {
+            let pairKids = document.children(of: pair)
+            guard pairKids.count == 2, document[pairKids[0]].kind == .symbol else {
+                emit(
+                    .error,
+                    .malformedSpecialForm,
+                    "Each '\(form)' binding must be (name value).",
+                    at: document[pair].span
+                )
+                continue
+            }
+            out.append((document.rawText(of: pairKids[0]), document[pairKids[0]].span, pairKids[1]))
+        }
+        return out
+    }
+
+    private func isBindingList(_ id: LispNodeID) -> Bool {
+        document[id].kind == .list || document[id].kind == .bracketList
+    }
+
+    /// `(let ((x 1)) body)`, and the named `(let loop ((x 1)) body)`, whose name is bound in the body beside the variables.
     private mutating func evaluateLet(id: LispNodeID, kids: [LispNodeID], work: inout [Step]) {
-        guard kids.count >= 3, document[kids[1]].kind == .list || document[kids[1]].kind == .bracketList else {
+        let named = kids.count >= 4 && document[kids[1]].kind == .symbol
+        let listIndex = named ? 2 : 1
+        guard kids.count >= listIndex + 2, isBindingList(kids[listIndex]) else {
             emit(.error, .malformedSpecialForm, "'let' requires a binding list and body.", at: document[id].span)
             return
         }
-        var boundSymbols: [(String, LispByteSpan)] = []
-        var initExprs: [LispNodeID] = []
-        for pair in document.children(of: kids[1]) {
-            let pairKids = document.children(of: pair)
-            guard pairKids.count == 2, document[pairKids[0]].kind == .symbol else {
-                emit(.error, .malformedSpecialForm, "Each 'let' binding must be (name value).", at: document[pair].span)
-                continue
-            }
-            boundSymbols.append((document.rawText(of: pairKids[0]), document[pairKids[0]].span))
-            initExprs.append(pairKids[1])
-        }
+        let bindings = letBindings(of: kids[listIndex], form: "let")
+        var bound = bindings.map { ($0.name, $0.span) }
+        if named { bound.insert((document.rawText(of: kids[1]), document[kids[1]].span), at: 0) }
         work.append(.popScope)
-        enqueueReversed(kids.dropFirst(2), into: &work)
-        work.append(.pushLetScope(boundSymbols))
-        enqueueReversed(initExprs, into: &work)
+        enqueueReversed(kids.dropFirst(listIndex + 1), into: &work)
+        work.append(.pushLetScope(bound))
+        enqueueReversed(bindings.map(\.value), into: &work)
+    }
+
+    /// `let*` (`sequential`) opens one scope per binding, so each value sees the bindings before it and a name may repeat. `letrec`
+    /// opens one scope for all of them before any value is checked, so values may refer to each other.
+    private mutating func evaluateRecursiveLet(
+        _ form: String,
+        sequential: Bool,
+        id: LispNodeID,
+        kids: [LispNodeID],
+        work: inout [Step]
+    ) {
+        guard kids.count >= 3, isBindingList(kids[1]) else {
+            emit(.error, .malformedSpecialForm, "'\(form)' requires a binding list and body.", at: document[id].span)
+            return
+        }
+        let bindings = letBindings(of: kids[1], form: form)
+        var steps: [Step] = []
+        if sequential {
+            for binding in bindings { steps += [.eval(binding.value), .pushLetScope([(binding.name, binding.span)])] }
+        } else {
+            steps = [.pushLetScope(bindings.map { ($0.name, $0.span) })] + bindings.map { .eval($0.value) }
+        }
+        steps += kids.dropFirst(2).map { .eval($0) }
+        steps += Array(repeating: .popScope, count: sequential ? bindings.count : 1)
+        work.append(contentsOf: steps.reversed())
     }
 
     private mutating func evaluateApplication(

@@ -24,6 +24,8 @@ public struct LispToken: Sendable, Hashable {
         case whitespace = 20
         case unknown = 21
         case eof = 22
+        /// A `#\\x` character literal such as `#\\a`, `#\\(`, `#\\space`, or `#\\x41`.
+        case character = 23
 
         public var isTrivia: Bool {
             self == .whitespace || self == .lineComment || self == .blockComment
