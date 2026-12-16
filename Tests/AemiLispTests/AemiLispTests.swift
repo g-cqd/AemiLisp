@@ -7,53 +7,59 @@ internal import Testing
 
 @Suite("AemiLisp SIMD lexer, non-recursive arena parser, static checker, and canonical formatter")
 struct AemiLispTests {
-    @Test func `lexes and parses Scheme and Apple TinyScheme SBPL atoms, comments, radices, quotes, and dotted pairs`()
-        throws
-    {
-        let src = #"""
-            ;; Top-level comment
-            #| outer #| nested block |# comment |#
-            (version 3)
-            (define mask #x1f)
-            (define bits #b1010)
-            (define flag #t)
-            (allow file-read*
-              (regex #"^/usr/share/.*" #"/\.CFUserTextEncoding$")
-              (literal "hello\n\x41\"world\""))
-            (define pair '(a . (1 2 #f)))
-            (define vec #(10 -20 3.5))
-            """#
-        let doc = try LispParser.parseStrict(src, dialect: .sbpl)
+    private static let sample = #"""
+        ;; Top-level comment
+        #| outer #| nested block |# comment |#
+        (version 3)
+        (define mask #x1f)
+        (define bits #b1010)
+        (define flag #t)
+        (allow file-read*
+          (regex #"^/usr/share/.*" #"/\.CFUserTextEncoding$")
+          (literal "hello\n\x41\"world\""))
+        (define pair '(a . (1 2 #f)))
+        (define vec #(10 -20 3.5))
+        """#
+
+    private static func sampleValues() throws -> [LispValue] {
+        let doc = try LispParser.parseStrict(sample, dialect: .sbpl)
         #expect(!doc.hasErrors)
         #expect(doc.roots.count == 7)
+        return LispValue.from(doc)
+    }
 
-        let values = LispValue.from(doc)
-        #expect(values[0] == .list([.symbol("version"), .integer(3)]))
-        #expect(values[1] == .list([.symbol("define"), .symbol("mask"), .integer(31)]))
-        #expect(values[2] == .list([.symbol("define"), .symbol("bits"), .integer(10)]))
-        #expect(values[3] == .list([.symbol("define"), .symbol("flag"), .boolean(true)]))
+    @Test func `lexes Scheme and TinyScheme SBPL atoms, comments, and radices`() throws {
+        let values = try Self.sampleValues()
+        let version: LispValue = .list([.symbol("version"), .integer(3)])
+        let mask: LispValue = .list([.symbol("define"), .symbol("mask"), .integer(31)])
+        let bits: LispValue = .list([.symbol("define"), .symbol("bits"), .integer(10)])
+        let flag: LispValue = .list([.symbol("define"), .symbol("flag"), .boolean(true)])
+        #expect(values[0] == version)
+        #expect(values[1] == mask)
+        #expect(values[2] == bits)
+        #expect(values[3] == flag)
+    }
 
-        if case .list(let allowItems) = values[4] {
-            #expect(allowItems.count == 4)
-            #expect(
-                allowItems[2]
-                    == .list([
-                        .symbol("regex"),
-                        .hashString(#"^/usr/share/.*"#),
-                        .hashString(#"/\.CFUserTextEncoding$"#)
-                    ])
-            )
-            #expect(allowItems[3] == .list([.symbol("literal"), .string("hello\nA\"world\"")]))
-        } else {
+    @Test func `parses regex hash strings and escaped string literals inside rules`() throws {
+        let values = try Self.sampleValues()
+        guard case .list(let allowItems) = values[4] else {
             Issue.record("expected allow list")
+            return
         }
+        #expect(allowItems.count == 4)
+        let regex: LispValue = .list([
+            .symbol("regex"), .hashString(#"^/usr/share/.*"#), .hashString(#"/\.CFUserTextEncoding$"#)
+        ])
+        let literal: LispValue = .list([.symbol("literal"), .string("hello\nA\"world\"")])
+        #expect(allowItems[2] == regex)
+        #expect(allowItems[3] == literal)
+    }
 
-        // Lossless JSON round-trip via AemiJSON
+    @Test func `round-trips quotes and dotted pairs through JSON and the compact formatter`() throws {
+        let values = try Self.sampleValues()
         let jsonBytes = try LispValue.encodeJSON(values)
         let decoded = try LispValue.decodeJSON(jsonBytes)
         #expect(decoded == values)
-
-        // Compact & Pretty formatting round-trip
         let compact = LispFormatter.formatAll(values, style: .compact)
         let reparsed = try LispParser.parseStrict(compact, dialect: .sbpl)
         #expect(LispValue.from(reparsed) == values)
