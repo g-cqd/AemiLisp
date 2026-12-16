@@ -2,6 +2,7 @@
 import PackageDescription
 
 let typeCheckBudgetMS = Context.environment["AEMI_TYPECHECK_BUDGET_MS"].flatMap { Int($0) } ?? 100
+let testTypeCheckBudgetMS = max(300, typeCheckBudgetMS)
 let timingFlags: [SwiftSetting] = [
     .unsafeFlags([
         "-Xfrontend", "-warn-long-function-bodies=\(typeCheckBudgetMS)",
@@ -11,8 +12,8 @@ let timingFlags: [SwiftSetting] = [
 
 let testTimingFlags: [SwiftSetting] = [
     .unsafeFlags([
-        "-Xfrontend", "-warn-long-function-bodies=300",
-        "-Xfrontend", "-warn-long-expression-type-checking=300",
+        "-Xfrontend", "-warn-long-function-bodies=\(testTypeCheckBudgetMS)",
+        "-Xfrontend", "-warn-long-expression-type-checking=\(testTypeCheckBudgetMS)",
         "-enable-actor-data-race-checks"
     ])
 ]
