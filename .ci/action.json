@@ -9,12 +9,26 @@
     "macos-thread": []
   },
   "quality": {
-    "paths": ["Sources", "Tests"],
-    "analyzers": ["deadwood", "dolly", "arcleak"],
+    "paths": [
+      "Sources",
+      "Tests"
+    ],
+    "analyzers": [
+      "deadwood",
+      "dolly",
+      "arcleak"
+    ],
     "discipline": {
-      "shipped": ["Sources/AemiLisp"],
+      "shipped": [
+        "Sources/AemiLisp"
+      ],
       "forceUnwrap": true,
-      "rules": ["strtod", "inline-prng", "untyped-throws", "wall-clock"]
+      "rules": [
+        "strtod",
+        "inline-prng",
+        "untyped-throws",
+        "wall-clock"
+      ]
     },
     "hygiene": {
       "adr": true,
@@ -28,7 +42,22 @@
       "id": "formal-proofs",
       "title": "Verification · Formal Proofs (fcheck)",
       "os": "linux",
-      "run": "set -euo pipefail; ver=0.12.17; sha=4ba759100edf0eff6206dc0eff32318bd1a7a6480bc5d37559c4b2bdad94d7c5; tmp=$(mktemp -d); trap 'rm -rf \"$tmp\"' EXIT; apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates >/dev/null; curl -fsSL \"https://github.com/g-cqd/fcheck/releases/download/v${ver}/fcheck-${ver}-linux-x86_64.tar.gz\" -o \"$tmp/fcheck.tar.gz\"; echo \"${sha}  $tmp/fcheck.tar.gz\" | sha256sum -c -; tar -xzf \"$tmp/fcheck.tar.gz\" -C \"$tmp\"; bin=$(find \"$tmp\" -type f -name fcheck | head -n 1); chmod +x \"$bin\"; \"$bin\" verify --solver aemiformal --emit-smt2 Proofs/smt --emit-lean-project Proofs/AemiLispSpec --module-name AemiLispSpec --check-generated Sources; \"$bin\" proofs --config .fcheck.json --verify-smt --strict Sources"
+      "formal": {
+        "fcheckVerify": true,
+        "verifyPaths": [
+          "Sources"
+        ],
+        "emitSMT2": "Proofs/smt",
+        "emitLeanProject": "Proofs/AemiLispSpec",
+        "moduleName": "AemiLispSpec",
+        "checkGenerated": true,
+        "fcheckProofs": true,
+        "proofPaths": [
+          "Sources"
+        ],
+        "proofConfig": ".fcheck.json",
+        "verifySMT": true
+      }
     }
   ]
 }
