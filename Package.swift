@@ -38,9 +38,9 @@ let package = Package(
         .library(name: "AemiLisp", targets: ["AemiLisp"])
     ],
     dependencies: [
-        .package(url: "https://github.com/g-cqd/Aemi.git", from: "0.1.13"),
-        .package(url: "https://github.com/g-cqd/AemiJSON.git", from: "0.2.10"),
-        .package(url: "https://github.com/g-cqd/AemiRegex.git", from: "0.1.2"),
+        .package(url: "https://github.com/g-cqd/Aemi.git", from: "0.1.14"),
+        .package(url: "https://github.com/g-cqd/AemiJSON.git", from: "0.2.12"),
+        .package(url: "https://github.com/g-cqd/AemiRegex.git", from: "0.1.3"),
         .package(url: "https://github.com/g-cqd/Contracts.git", from: "0.2.8")
     ],
     targets: [
